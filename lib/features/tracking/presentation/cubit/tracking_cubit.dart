@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:kalima/features/tracking/data/location/geolocator_location_source.dart';
 import 'package:kalima/features/tracking/domain/entities/track_point.dart';
@@ -13,10 +14,13 @@ class TrackingCubit extends Cubit<TrackingState> {
     unawaited(_restoreActiveTrack());
   }
 
+  static const _noSignalTimeout = Duration(seconds: 8);
+
   final TrackRepository _repository;
   final LocationSource _locationSource;
   StreamSubscription<List<TrackPoint>>? _pointsSubscription;
   StreamSubscription<TrackPoint>? _locationSubscription;
+  Timer? _noSignalTimer;
 
   Future<void> _restoreActiveTrack() async {
     try {
@@ -28,28 +32,34 @@ class TrackingCubit extends Cubit<TrackingState> {
       }
 
       await _watchPoints(activeTrack.id);
+      final paused = activeTrack.isPaused;
       emit(
         state.copyWith(
           currentTrack: activeTrack,
-          isRecording: true,
+          isRecording: !paused,
+          isPaused: paused,
           isLoading: false,
           clearError: true,
         ),
       );
-      await _startLocationStream();
+      if (!paused) {
+        await _startLocationStream();
+      }
     } on Object catch (error) {
       emit(
         state.copyWith(
           isLoading: false,
           isRecording: false,
+          isPaused: false,
           errorMessage: _mapError(error),
+          locationIssue: _mapIssue(error),
         ),
       );
     }
   }
 
   Future<void> startRecording() async {
-    if (state.isRecording) {
+    if (state.hasActiveSession) {
       return;
     }
 
@@ -62,8 +72,10 @@ class TrackingCubit extends Cubit<TrackingState> {
           currentTrack: track,
           points: const [],
           isRecording: true,
+          isPaused: false,
           isLoading: false,
           isWaitingForGps: true,
+          locationIssue: LocationIssue.none,
           clearError: true,
         ),
       );
@@ -74,8 +86,68 @@ class TrackingCubit extends Cubit<TrackingState> {
       emit(
         state.copyWith(
           isRecording: false,
+          isPaused: false,
           isWaitingForGps: false,
           errorMessage: _mapError(error),
+          locationIssue: _mapIssue(error),
+        ),
+      );
+    }
+  }
+
+  Future<void> pauseRecording() async {
+    final track = state.currentTrack;
+    if (!state.isRecording || track == null) {
+      return;
+    }
+
+    await _stopLocationStream();
+    _cancelNoSignalTimer();
+
+    try {
+      final pausedTrack = await _repository.pauseTrack(track.id);
+      emit(
+        state.copyWith(
+          currentTrack: pausedTrack,
+          isRecording: false,
+          isPaused: true,
+          isWaitingForGps: false,
+          locationIssue: LocationIssue.none,
+          clearError: true,
+        ),
+      );
+    } on Object {
+      emit(
+        state.copyWith(errorMessage: 'Не удалось поставить запись на паузу'),
+      );
+    }
+  }
+
+  Future<void> resumeRecording() async {
+    final track = state.currentTrack;
+    if (!state.isPaused || track == null) {
+      return;
+    }
+
+    try {
+      await _locationSource.ensureReady();
+      final resumedTrack = await _repository.resumeTrack(track.id);
+      emit(
+        state.copyWith(
+          currentTrack: resumedTrack,
+          isRecording: true,
+          isPaused: false,
+          isWaitingForGps: state.points.isEmpty,
+          locationIssue: LocationIssue.none,
+          clearError: true,
+        ),
+      );
+      await _startLocationStream();
+    } on Object catch (error) {
+      emit(
+        state.copyWith(
+          errorMessage: _mapError(error),
+          locationIssue: _mapIssue(error),
         ),
       );
     }
@@ -83,11 +155,12 @@ class TrackingCubit extends Cubit<TrackingState> {
 
   Future<void> stopRecording() async {
     final track = state.currentTrack;
-    if (!state.isRecording || track == null) {
+    if (!state.hasActiveSession || track == null) {
       return;
     }
 
     await _stopLocationStream();
+    _cancelNoSignalTimer();
 
     try {
       final finishedTrack = await _repository.finishTrack(track.id);
@@ -95,7 +168,9 @@ class TrackingCubit extends Cubit<TrackingState> {
         state.copyWith(
           currentTrack: finishedTrack,
           isRecording: false,
+          isPaused: false,
           isWaitingForGps: false,
+          locationIssue: LocationIssue.none,
           clearError: true,
         ),
       );
@@ -111,6 +186,7 @@ class TrackingCubit extends Cubit<TrackingState> {
     }
 
     await _stopLocationStream();
+    _cancelNoSignalTimer();
 
     try {
       await _pointsSubscription?.cancel();
@@ -120,7 +196,9 @@ class TrackingCubit extends Cubit<TrackingState> {
         state.copyWith(
           points: const [],
           isRecording: false,
+          isPaused: false,
           isWaitingForGps: false,
+          locationIssue: LocationIssue.none,
           clearCurrentTrack: true,
           clearError: true,
         ),
@@ -130,18 +208,40 @@ class TrackingCubit extends Cubit<TrackingState> {
     }
   }
 
+  Future<void> onAppLifecycleChanged(AppLifecycleState lifecycle) async {
+    switch (lifecycle) {
+      case AppLifecycleState.inactive:
+      case AppLifecycleState.hidden:
+      case AppLifecycleState.paused:
+        if (state.isRecording) {
+          await pauseRecording();
+        }
+      case AppLifecycleState.resumed:
+      case AppLifecycleState.detached:
+        break;
+    }
+  }
+
   Future<void> _watchPoints(String trackId) async {
     await _pointsSubscription?.cancel();
     _pointsSubscription = _repository
         .watchPoints(trackId)
         .listen(
-          (points) => emit(
-            state.copyWith(
-              points: points,
-              isWaitingForGps: state.isRecording && points.isEmpty,
-              clearError: true,
-            ),
-          ),
+          (points) {
+            emit(
+              state.copyWith(
+                points: points,
+                isWaitingForGps: state.isRecording && points.isEmpty,
+                locationIssue: points.isNotEmpty
+                    ? LocationIssue.none
+                    : state.locationIssue,
+                clearError: points.isNotEmpty,
+              ),
+            );
+            if (state.isRecording && points.isNotEmpty) {
+              _restartNoSignalTimer();
+            }
+          },
           onError: (Object error, StackTrace stackTrace) {
             emit(
               state.copyWith(errorMessage: 'Не удалось прочитать точки трека'),
@@ -154,12 +254,23 @@ class TrackingCubit extends Cubit<TrackingState> {
     await _stopLocationStream();
     await _locationSource.ensureReady();
 
-    emit(state.copyWith(isWaitingForGps: state.points.isEmpty));
+    emit(
+      state.copyWith(
+        isWaitingForGps: state.points.isEmpty,
+        locationIssue: LocationIssue.none,
+      ),
+    );
+    _restartNoSignalTimer();
 
     _locationSubscription = _locationSource.watchPositions().listen(
       (point) => unawaited(_persistPoint(point)),
       onError: (Object error, StackTrace stackTrace) {
-        emit(state.copyWith(errorMessage: _mapError(error)));
+        emit(
+          state.copyWith(
+            errorMessage: _mapError(error),
+            locationIssue: _mapIssue(error),
+          ),
+        );
       },
     );
   }
@@ -182,6 +293,30 @@ class TrackingCubit extends Cubit<TrackingState> {
     _locationSubscription = null;
   }
 
+  void _restartNoSignalTimer() {
+    _cancelNoSignalTimer();
+    if (!state.isRecording) {
+      return;
+    }
+
+    _noSignalTimer = Timer(_noSignalTimeout, () {
+      if (!state.isRecording) {
+        return;
+      }
+      emit(
+        state.copyWith(
+          isWaitingForGps: false,
+          locationIssue: LocationIssue.noSignal,
+        ),
+      );
+    });
+  }
+
+  void _cancelNoSignalTimer() {
+    _noSignalTimer?.cancel();
+    _noSignalTimer = null;
+  }
+
   String _mapError(Object error) {
     if (error is LocationPermissionDeniedException) {
       return error.message;
@@ -192,8 +327,19 @@ class TrackingCubit extends Cubit<TrackingState> {
     return 'Не удалось работать с геолокацией';
   }
 
+  LocationIssue _mapIssue(Object error) {
+    if (error is LocationPermissionDeniedException) {
+      return LocationIssue.permissionDenied;
+    }
+    if (error is LocationDisabledException) {
+      return LocationIssue.serviceDisabled;
+    }
+    return LocationIssue.none;
+  }
+
   @override
   Future<void> close() async {
+    _cancelNoSignalTimer();
     await _stopLocationStream();
     await _pointsSubscription?.cancel();
     return super.close();

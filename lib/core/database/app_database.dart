@@ -12,7 +12,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.defaults() : super(driftDatabase(name: 'trail_log'));
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration {
@@ -27,6 +27,7 @@ class AppDatabase extends _$AppDatabase {
             GROUP BY track_id
           ''');
         }
+        // v3: TrackStatus.paused is stored in the existing TEXT status column.
       },
     );
   }

@@ -31,6 +31,19 @@ void main() {
     expect(await repository.getActiveTrack(), isNull);
   });
 
+  test('ставит трек на паузу и продолжает запись', () async {
+    final created = await repository.createTrack();
+
+    final paused = await repository.pauseTrack(created.id);
+    expect(paused.status, TrackStatus.paused);
+    expect((await repository.getActiveTrack())?.id, created.id);
+    expect((await repository.getActiveTrack())?.status, TrackStatus.paused);
+
+    final resumed = await repository.resumeTrack(created.id);
+    expect(resumed.status, TrackStatus.recording);
+    expect((await repository.getActiveTrack())?.status, TrackStatus.recording);
+  });
+
   test('сохраняет точку и отправляет новый снимок из Drift', () async {
     final track = await repository.createTrack();
     final point = TrackPoint(

@@ -4,6 +4,10 @@ import 'package:kalima/features/tracking/domain/entities/track_point.dart';
 abstract interface class TrackRepository {
   Future<Track> createTrack();
 
+  Future<Track> pauseTrack(String trackId);
+
+  Future<Track> resumeTrack(String trackId);
+
   Future<Track> finishTrack(String trackId);
 
   Future<Track?> getActiveTrack();

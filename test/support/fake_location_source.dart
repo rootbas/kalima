@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:kalima/features/tracking/domain/entities/track_point.dart';
 import 'package:kalima/features/tracking/domain/location/location_source.dart';
 
@@ -21,6 +23,7 @@ class FakeLocationSource implements LocationSource {
 
   final Object? ensureReadyError;
   final List<TrackPoint> _points;
+  final _controller = StreamController<TrackPoint>.broadcast();
 
   @override
   Future<void> ensureReady() async {
@@ -31,8 +34,19 @@ class FakeLocationSource implements LocationSource {
 
   @override
   Stream<TrackPoint> watchPositions() {
-    return Stream<TrackPoint>.fromIterable(_points);
+    scheduleMicrotask(() {
+      for (final point in _points) {
+        if (!_controller.isClosed) {
+          _controller.add(point);
+        }
+      }
+    });
+    return _controller.stream;
   }
 
-  Future<void> dispose() async {}
+  void emit(TrackPoint point) {
+    _controller.add(point);
+  }
+
+  Future<void> dispose() => _controller.close();
 }

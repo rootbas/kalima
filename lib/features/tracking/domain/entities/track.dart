@@ -1,4 +1,4 @@
-enum TrackStatus { recording, finished }
+enum TrackStatus { recording, paused, finished }
 
 class Track {
   const Track({
@@ -14,6 +14,11 @@ class Track {
   final TrackStatus status;
 
   bool get isRecording => status == TrackStatus.recording;
+
+  bool get isPaused => status == TrackStatus.paused;
+
+  bool get isActive =>
+      status == TrackStatus.recording || status == TrackStatus.paused;
 
   Duration get duration {
     return (finishedAt ?? DateTime.now()).difference(startedAt);

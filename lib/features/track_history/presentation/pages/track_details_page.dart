@@ -35,7 +35,11 @@ class TrackDetailsPage extends StatelessWidget {
                       _DetailRow(label: 'Идентификатор', value: track.id),
                       _DetailRow(
                         label: 'Статус',
-                        value: track.isRecording ? 'Записывается' : 'Завершён',
+                        value: track.isPaused
+                            ? 'На паузе'
+                            : track.isRecording
+                            ? 'Записывается'
+                            : 'Завершён',
                       ),
                       _DetailRow(
                         label: 'GPS-точек',

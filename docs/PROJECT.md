@@ -67,7 +67,7 @@ lib/
 
 ## Где мы сейчас
 
-**Текущий шаг: итерация 4 завершена.**
+**Текущий шаг: итерация 5 завершена.**
 
 Сделано:
 
@@ -77,10 +77,12 @@ lib/
 | 2 | Drift вместо памяти, `watchPoints` / `getPoints`, тесты |
 | 3 | Сессии `Track`, миграция Drift v1→v2, история, детали трека, восстановление активной записи |
 | 4 | `LocationSource`, реальный GPS через geolocator, demo-fallback, разрешения Android |
+| 5 | Пауза/продолжение, lifecycle при сворачивании, явные UI-состояния записи |
 
 Работает сейчас:
 
-- Старт / стоп / удаление сессии
+- Старт / пауза / продолжение / стоп / удаление сессии
+- Сворачивание приложения ставит запись на паузу
 - На Android/iOS — реальные GPS-точки в foreground
 - На Windows/desktop/тестах — demo-источник координат
 - Сохранение в SQLite (`trail_log.sqlite`)
@@ -93,7 +95,6 @@ lib/
 
 Ещё не сделано (сознательно отложено):
 
-- lifecycle / пауза записи
 - platform channel / foreground service
 - REST / auth / sync
 - Hive, isolates, CI/CD, iOS-публикация
@@ -110,11 +111,12 @@ lib/
 - Обработка отказа / выключенного GPS
 - Demo-fallback для desktop/тестов
 
-### Итерация 5 — жизненный цикл Flutter
+### Итерация 5 — жизненный цикл Flutter — готово
 
-- Поведение при сворачивании / возврате
+- `TrackStatus.paused`, pause/resume в Repository, Drift schemaVersion 3
 - Пауза / продолжение записи
-- Явные состояния UI: запись, пауза, нет разрешения, нет сигнала
+- Сворачивание ставит запись на паузу; возврат не продолжает GPS сам
+- Явные состояния UI: запись, пауза, ожидание GPS, нет разрешения, GPS выключен, нет сигнала
 
 ### Итерация 6 — Platform Channel + foreground service (Android)
 
@@ -165,7 +167,8 @@ lib/
 - `lib/features/tracking/domain/location/location_source.dart` — интерфейс источника координат
 - `lib/features/tracking/` — запись сессии
 - `lib/features/track_history/` — список и детали
-- `lib/core/database/app_database.dart` — Drift, schemaVersion = 2
+- `lib/core/database/app_database.dart` — Drift, schemaVersion = 3
+- `lib/app/tracking_lifecycle_scope.dart` — WidgetsBindingObserver
 
 ## Принцип развития
 

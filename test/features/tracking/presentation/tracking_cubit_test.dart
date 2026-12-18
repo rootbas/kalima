@@ -3,6 +3,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kalima/core/database/app_database.dart';
 import 'package:kalima/features/tracking/data/location/geolocator_location_source.dart';
 import 'package:kalima/features/tracking/data/repositories/track_repository_impl.dart';
+import 'package:flutter/widgets.dart';
+import 'package:kalima/features/tracking/domain/entities/track.dart';
+import 'package:kalima/features/tracking/domain/entities/track_point.dart';
 import 'package:kalima/features/tracking/domain/location/location_source.dart';
 import 'package:kalima/features/tracking/presentation/cubit/tracking_cubit.dart';
 
@@ -52,5 +55,71 @@ void main() {
     expect(cubit.state.isRecording, isTrue);
     expect(cubit.state.points, hasLength(1));
     expect(cubit.state.locationKind, LocationSourceKind.demo);
+  });
+
+  test('пауза не пишет новые точки, resume снова пишет', () async {
+    final locationSource = FakeLocationSource();
+    addTearDown(locationSource.dispose);
+
+    final cubit = TrackingCubit(repository, locationSource);
+    addTearDown(cubit.close);
+    await cubit.stream.firstWhere((state) => !state.isLoading);
+
+    await cubit.startRecording();
+    await cubit.stream.firstWhere((state) => state.points.isNotEmpty);
+
+    await cubit.pauseRecording();
+    expect(cubit.state.isPaused, isTrue);
+    expect(cubit.state.isRecording, isFalse);
+
+    final pausedCount = cubit.state.points.length;
+    locationSource.emit(
+      TrackPoint(
+        latitude: 55.76,
+        longitude: 37.62,
+        recordedAt: DateTime(2026, 1, 2),
+      ),
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(cubit.state.points, hasLength(pausedCount));
+
+    await cubit.resumeRecording();
+    await cubit.stream.firstWhere(
+      (state) => state.isRecording && state.points.length > pausedCount,
+    );
+    expect(cubit.state.isPaused, isFalse);
+  });
+
+  test('сворачивание приложения ставит запись на паузу', () async {
+    final locationSource = FakeLocationSource();
+    addTearDown(locationSource.dispose);
+
+    final cubit = TrackingCubit(repository, locationSource);
+    addTearDown(cubit.close);
+    await cubit.stream.firstWhere((state) => !state.isLoading);
+
+    await cubit.startRecording();
+    await cubit.stream.firstWhere((state) => state.points.isNotEmpty);
+
+    await cubit.onAppLifecycleChanged(AppLifecycleState.paused);
+
+    expect(cubit.state.isPaused, isTrue);
+    expect((await repository.getActiveTrack())?.status, TrackStatus.paused);
+  });
+
+  test('восстанавливает paused-трек без автостарта записи', () async {
+    final created = await repository.createTrack();
+    await repository.pauseTrack(created.id);
+
+    final locationSource = FakeLocationSource();
+    addTearDown(locationSource.dispose);
+
+    final cubit = TrackingCubit(repository, locationSource);
+    addTearDown(cubit.close);
+    await cubit.stream.firstWhere((state) => !state.isLoading);
+
+    expect(cubit.state.isPaused, isTrue);
+    expect(cubit.state.isRecording, isFalse);
+    expect(cubit.state.currentTrack?.id, created.id);
   });
 }

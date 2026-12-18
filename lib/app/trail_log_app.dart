@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:kalima/app/theme/dracula_theme.dart';
+import 'package:kalima/app/tracking_lifecycle_scope.dart';
 import 'package:kalima/features/tracking/domain/location/location_source.dart';
 import 'package:kalima/features/tracking/domain/repositories/track_repository.dart';
 import 'package:kalima/features/tracking/presentation/cubit/tracking_cubit.dart';
@@ -28,11 +29,13 @@ class TrailLogApp extends StatelessWidget {
           context.read<TrackRepository>(),
           context.read<LocationSource>(),
         ),
-        child: MaterialApp(
-          debugShowCheckedModeBanner: false,
-          title: 'TrailLog',
-          theme: createDraculaTheme(),
-          home: const TrackingPage(),
+        child: TrackingLifecycleScope(
+          child: MaterialApp(
+            debugShowCheckedModeBanner: false,
+            title: 'TrailLog',
+            theme: createDraculaTheme(),
+            home: const TrackingPage(),
+          ),
         ),
       ),
     );

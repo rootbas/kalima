@@ -38,6 +38,16 @@ class TrackRepositoryImpl implements TrackRepository {
   }
 
   @override
+  Future<Track> pauseTrack(String trackId) {
+    return _updateStatus(trackId, TrackStatus.paused);
+  }
+
+  @override
+  Future<Track> resumeTrack(String trackId) {
+    return _updateStatus(trackId, TrackStatus.recording);
+  }
+
+  @override
   Future<Track> finishTrack(String trackId) async {
     final row = await (_database.select(
       _database.tracks,
@@ -65,7 +75,11 @@ class TrackRepositoryImpl implements TrackRepository {
   Future<Track?> getActiveTrack() async {
     final row =
         await (_database.select(_database.tracks)
-              ..where((row) => row.status.equals(TrackStatus.recording.name))
+              ..where(
+                (row) =>
+                    row.status.equals(TrackStatus.recording.name) |
+                    row.status.equals(TrackStatus.paused.name),
+              )
               ..orderBy([(row) => OrderingTerm.desc(row.startedAt)])
               ..limit(1))
             .getSingleOrNull();
@@ -138,6 +152,23 @@ class TrackRepositoryImpl implements TrackRepository {
       latitude: row.latitude,
       longitude: row.longitude,
       recordedAt: row.recordedAt,
+    );
+  }
+
+  Future<Track> _updateStatus(String trackId, TrackStatus status) async {
+    final row = await (_database.select(
+      _database.tracks,
+    )..where((row) => row.id.equals(trackId))).getSingle();
+
+    await (_database.update(_database.tracks)
+          ..where((row) => row.id.equals(trackId)))
+        .write(TracksCompanion(status: Value(status.name)));
+
+    return Track(
+      id: row.id,
+      startedAt: row.startedAt,
+      finishedAt: row.finishedAt,
+      status: status,
     );
   }
 

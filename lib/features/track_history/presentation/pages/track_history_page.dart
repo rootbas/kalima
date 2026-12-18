@@ -77,17 +77,25 @@ class _TrackTile extends StatelessWidget {
       child: ListTile(
         onTap: onTap,
         leading: CircleAvatar(
-          backgroundColor: track.isRecording
+          backgroundColor: track.isRecording || track.isPaused
               ? colors.tertiaryContainer
               : colors.primaryContainer,
           child: Icon(
-            track.isRecording ? Icons.radio_button_checked : Icons.route,
-            color: track.isRecording ? colors.tertiary : colors.primary,
+            track.isPaused
+                ? Icons.pause
+                : track.isRecording
+                ? Icons.radio_button_checked
+                : Icons.route,
+            color: track.isRecording || track.isPaused
+                ? colors.tertiary
+                : colors.primary,
           ),
         ),
         title: Text(_formatDate(track.startedAt)),
         subtitle: Text(
-          track.isRecording
+          track.isPaused
+              ? 'На паузе'
+              : track.isRecording
               ? 'Запись продолжается'
               : 'Длительность: ${_formatDuration(track.duration)}',
         ),

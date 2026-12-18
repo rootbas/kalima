@@ -74,13 +74,7 @@ class TrackingPage extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
             children: [
               Text(
-                state.isRecording
-                    ? state.isWaitingForGps
-                          ? 'Ожидание GPS…'
-                          : 'Запись идёт'
-                    : state.currentTrack == null
-                    ? 'Готов к новой записи'
-                    : 'Трек завершён',
+                _statusTitle(state),
                 style: Theme.of(context).textTheme.headlineSmall,
               ),
               const SizedBox(height: 4),
@@ -112,14 +106,41 @@ class TrackingPage extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 20),
-              FilledButton.icon(
-                key: const Key('recordButton'),
-                onPressed: state.isRecording
-                    ? context.read<TrackingCubit>().stopRecording
-                    : context.read<TrackingCubit>().startRecording,
-                icon: Icon(state.isRecording ? Icons.stop : Icons.play_arrow),
-                label: Text(state.isRecording ? 'Остановить' : 'Старт'),
-              ),
+              if (state.isRecording) ...[
+                FilledButton.icon(
+                  key: const Key('pauseButton'),
+                  onPressed: context.read<TrackingCubit>().pauseRecording,
+                  icon: const Icon(Icons.pause),
+                  label: const Text('Пауза'),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  key: const Key('recordButton'),
+                  onPressed: context.read<TrackingCubit>().stopRecording,
+                  icon: const Icon(Icons.stop),
+                  label: const Text('Остановить'),
+                ),
+              ] else if (state.isPaused) ...[
+                FilledButton.icon(
+                  key: const Key('resumeButton'),
+                  onPressed: context.read<TrackingCubit>().resumeRecording,
+                  icon: const Icon(Icons.play_arrow),
+                  label: const Text('Продолжить'),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  key: const Key('recordButton'),
+                  onPressed: context.read<TrackingCubit>().stopRecording,
+                  icon: const Icon(Icons.stop),
+                  label: const Text('Остановить'),
+                ),
+              ] else
+                FilledButton.icon(
+                  key: const Key('recordButton'),
+                  onPressed: context.read<TrackingCubit>().startRecording,
+                  icon: const Icon(Icons.play_arrow),
+                  label: const Text('Старт'),
+                ),
               const SizedBox(height: 8),
               OutlinedButton.icon(
                 onPressed: state.currentTrack == null
@@ -135,6 +156,31 @@ class TrackingPage extends StatelessWidget {
         },
       ),
     );
+  }
+
+  String _statusTitle(TrackingState state) {
+    if (state.isPaused) {
+      return 'Пауза';
+    }
+    if (state.isRecording) {
+      return switch (state.locationIssue) {
+        LocationIssue.permissionDenied => 'Нет разрешения',
+        LocationIssue.serviceDisabled => 'GPS выключен',
+        LocationIssue.noSignal => 'Нет сигнала',
+        LocationIssue.none =>
+          state.isWaitingForGps ? 'Ожидание GPS…' : 'Запись идёт',
+      };
+    }
+    if (state.locationIssue == LocationIssue.permissionDenied) {
+      return 'Нет разрешения';
+    }
+    if (state.locationIssue == LocationIssue.serviceDisabled) {
+      return 'GPS выключен';
+    }
+    if (state.currentTrack == null) {
+      return 'Готов к новой записи';
+    }
+    return 'Трек завершён';
   }
 
   void _openHistory(BuildContext context) {
