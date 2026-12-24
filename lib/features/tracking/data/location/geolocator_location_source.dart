@@ -29,6 +29,9 @@ class GeolocatorLocationSource implements LocationSource {
   LocationSourceKind get kind => LocationSourceKind.gps;
 
   @override
+  bool get continuesInBackground => false;
+
+  @override
   Future<void> ensureReady() async {
     final serviceEnabled = await Geolocator.isLocationServiceEnabled();
     if (!serviceEnabled) {

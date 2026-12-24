@@ -67,7 +67,7 @@ lib/
 
 ## Где мы сейчас
 
-**Текущий шаг: итерация 5 завершена.**
+**Текущий шаг: итерация 6 завершена.**
 
 Сделано:
 
@@ -78,12 +78,14 @@ lib/
 | 3 | Сессии `Track`, миграция Drift v1→v2, история, детали трека, восстановление активной записи |
 | 4 | `LocationSource`, реальный GPS через geolocator, demo-fallback, разрешения Android |
 | 5 | Пауза/продолжение, lifecycle при сворачивании, явные UI-состояния записи |
+| 6 | Android Platform Channel, foreground service, запись при свёрнутом UI |
 
 Работает сейчас:
 
 - Старт / пауза / продолжение / стоп / удаление сессии
-- Сворачивание приложения ставит запись на паузу
-- На Android/iOS — реальные GPS-точки в foreground
+- На iOS/desktop сворачивание ставит запись на паузу
+- На Android запись продолжается в foreground service
+- На Android/iOS — реальные GPS-точки
 - На Windows/desktop/тестах — demo-источник координат
 - Сохранение в SQLite (`trail_log.sqlite`)
 - История треков + просмотр маршрута
@@ -95,7 +97,6 @@ lib/
 
 Ещё не сделано (сознательно отложено):
 
-- platform channel / foreground service
 - REST / auth / sync
 - Hive, isolates, CI/CD, iOS-публикация
 
@@ -118,12 +119,12 @@ lib/
 - Сворачивание ставит запись на паузу; возврат не продолжает GPS сам
 - Явные состояния UI: запись, пауза, ожидание GPS, нет разрешения, GPS выключен, нет сигнала
 
-### Итерация 6 — Platform Channel + foreground service (Android)
+### Итерация 6 — Platform Channel + foreground service (Android) — готово
 
 - MethodChannel / EventChannel
 - Kotlin foreground service + notification
-- Поток координат при убитом / свёрнутом UI
-- Документация, зачем нативный слой, а не только плагин
+- Поток координат при свёрнутом UI, drain очереди в Drift
+- ADR: [docs/adr-platform-channel.md](adr-platform-channel.md)
 
 ### Итерация 7 — производительность
 
@@ -165,6 +166,8 @@ lib/
 - `lib/main.dart` — создание БД, `TrackRepositoryImpl`, `LocationSource`
 - `lib/app/trail_log_app.dart` — `RepositoryProvider` + `TrackingCubit`
 - `lib/features/tracking/domain/location/location_source.dart` — интерфейс источника координат
+- `lib/features/tracking/data/location/channel_location_source.dart` — Android channel
+- `android/app/src/main/kotlin/com/example/kalima/` — foreground service
 - `lib/features/tracking/` — запись сессии
 - `lib/features/track_history/` — список и детали
 - `lib/core/database/app_database.dart` — Drift, schemaVersion = 3

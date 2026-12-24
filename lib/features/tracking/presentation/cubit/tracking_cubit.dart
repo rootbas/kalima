@@ -10,7 +10,12 @@ import 'package:kalima/features/tracking/presentation/cubit/tracking_state.dart'
 
 class TrackingCubit extends Cubit<TrackingState> {
   TrackingCubit(this._repository, this._locationSource)
-    : super(TrackingState(locationKind: _locationSource.kind)) {
+    : super(
+        TrackingState(
+          locationKind: _locationSource.kind,
+          continuesInBackground: _locationSource.continuesInBackground,
+        ),
+      ) {
     unawaited(_restoreActiveTrack());
   }
 
@@ -213,7 +218,7 @@ class TrackingCubit extends Cubit<TrackingState> {
       case AppLifecycleState.inactive:
       case AppLifecycleState.hidden:
       case AppLifecycleState.paused:
-        if (state.isRecording) {
+        if (state.isRecording && !_locationSource.continuesInBackground) {
           await pauseRecording();
         }
       case AppLifecycleState.resumed:

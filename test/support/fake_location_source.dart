@@ -6,6 +6,7 @@ import 'package:kalima/features/tracking/domain/location/location_source.dart';
 class FakeLocationSource implements LocationSource {
   FakeLocationSource({
     this.kind = LocationSourceKind.demo,
+    this.continuesInBackground = false,
     this.ensureReadyError,
     List<TrackPoint>? points,
   }) : _points =
@@ -20,6 +21,9 @@ class FakeLocationSource implements LocationSource {
 
   @override
   final LocationSourceKind kind;
+
+  @override
+  final bool continuesInBackground;
 
   final Object? ensureReadyError;
   final List<TrackPoint> _points;

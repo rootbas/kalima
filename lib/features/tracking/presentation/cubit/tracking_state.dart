@@ -13,6 +13,7 @@ class TrackingState {
     this.isLoading = true,
     this.isWaitingForGps = false,
     this.locationKind = LocationSourceKind.demo,
+    this.continuesInBackground = false,
     this.locationIssue = LocationIssue.none,
     this.errorMessage,
   });
@@ -24,6 +25,7 @@ class TrackingState {
   final bool isLoading;
   final bool isWaitingForGps;
   final LocationSourceKind locationKind;
+  final bool continuesInBackground;
   final LocationIssue locationIssue;
   final String? errorMessage;
 
@@ -37,6 +39,7 @@ class TrackingState {
     bool? isLoading,
     bool? isWaitingForGps,
     LocationSourceKind? locationKind,
+    bool? continuesInBackground,
     LocationIssue? locationIssue,
     String? errorMessage,
     bool clearCurrentTrack = false,
@@ -52,6 +55,8 @@ class TrackingState {
       isLoading: isLoading ?? this.isLoading,
       isWaitingForGps: isWaitingForGps ?? this.isWaitingForGps,
       locationKind: locationKind ?? this.locationKind,
+      continuesInBackground:
+          continuesInBackground ?? this.continuesInBackground,
       locationIssue: locationIssue ?? this.locationIssue,
       errorMessage: clearError ? null : errorMessage ?? this.errorMessage,
     );

@@ -9,6 +9,9 @@ class DemoLocationSource implements LocationSource {
   LocationSourceKind get kind => LocationSourceKind.demo;
 
   @override
+  bool get continuesInBackground => false;
+
+  @override
   Future<void> ensureReady() async {}
 
   @override

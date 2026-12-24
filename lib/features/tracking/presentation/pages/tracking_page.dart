@@ -82,6 +82,9 @@ class TrackingPage extends StatelessWidget {
                 isDemo
                     ? 'На этой платформе используется демо-источник координат. '
                           'На Android/iOS будут реальные GPS-точки.'
+                    : state.continuesInBackground
+                    ? 'На Android запись продолжается через foreground service, '
+                          'даже если свернуть приложение.'
                     : 'Координаты пишутся через LocationSource → Repository → Drift.',
                 style: Theme.of(context).textTheme.bodyMedium,
               ),
@@ -245,7 +248,8 @@ class _ArchitectureCard extends StatelessWidget {
             ),
             SizedBox(height: 8),
             Text(
-              'На Android/iOS — реальный GPS. На desktop/тестах — demo-источник.',
+              'Android: свой MethodChannel/EventChannel и foreground service. '
+              'iOS: geolocator. Desktop/тесты: demo-источник.',
             ),
           ],
         ),

@@ -2,7 +2,7 @@
 
 Пет Flutter-приложение для портфолио: запись GPS-маршрутов, локальное хранение в Drift и история треков.
 
-**Цель:** показать Clean Architecture, feature-first, Bloc, Drift, offline-first, а позже — platform channels, foreground service, REST/auth, тесты и CI/CD.
+**Цель:** показать Clean Architecture, feature-first, Bloc, Drift, offline-first, platform channels, foreground service, а позже — REST/auth, тесты и CI/CD.
 
 ## Документация
 
@@ -10,20 +10,24 @@
 
 → [docs/PROJECT.md](docs/PROJECT.md)
 
+Почему свой channel, а не foreground-режим geolocator:
+
+→ [docs/adr-platform-channel.md](docs/adr-platform-channel.md)
+
 ## Сейчас (кратко)
 
-Итерация **5** готова:
+Итерация **6** готова:
 
 - сессии треков (`recording` / `paused` / `finished`)
 - Drift SQLite
 - экран записи + история + детали
 - пауза / продолжение записи
-- сворачивание приложения ставит запись на паузу
-- восстановление активной или paused-сессии после перезапуска
-- реальный GPS на Android/iOS (`geolocator`)
+- Android: свой MethodChannel/EventChannel + foreground service
+- на Android запись продолжается при свёрнутом приложении
+- iOS: GPS через `geolocator`
 - demo-источник на desktop и в тестах
 
-**Следующий шаг:** итерация 6 — Platform Channel + foreground service (Android).
+**Следующий шаг:** итерация 7 — производительность (rebuild, пакетная запись, isolates).
 
 ## Запуск
 
@@ -33,7 +37,7 @@ dart run build_runner build   # если меняли Drift-таблицы
 flutter run
 ```
 
-На Android/iOS при первом «Старт» потребуется разрешение на геолокацию.
+На Android/iOS при первом «Старт» потребуется разрешение на геолокацию. На Android 13+ также нужно разрешение на уведомления.
 
 ## Структура
 
@@ -44,4 +48,5 @@ lib/
   features/
     tracking/        # активная запись + LocationSource
     track_history/   # история
+android/.../kalima/  # foreground service и platform channels
 ```

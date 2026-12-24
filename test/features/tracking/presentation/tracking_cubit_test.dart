@@ -107,6 +107,27 @@ void main() {
     expect((await repository.getActiveTrack())?.status, TrackStatus.paused);
   });
 
+  test('на Android сворачивание не ставит запись на паузу', () async {
+    final locationSource = FakeLocationSource(
+      kind: LocationSourceKind.gps,
+      continuesInBackground: true,
+    );
+    addTearDown(locationSource.dispose);
+
+    final cubit = TrackingCubit(repository, locationSource);
+    addTearDown(cubit.close);
+    await cubit.stream.firstWhere((state) => !state.isLoading);
+
+    await cubit.startRecording();
+    await cubit.stream.firstWhere((state) => state.points.isNotEmpty);
+
+    await cubit.onAppLifecycleChanged(AppLifecycleState.paused);
+
+    expect(cubit.state.isRecording, isTrue);
+    expect(cubit.state.isPaused, isFalse);
+    expect((await repository.getActiveTrack())?.status, TrackStatus.recording);
+  });
+
   test('восстанавливает paused-трек без автостарта записи', () async {
     final created = await repository.createTrack();
     await repository.pauseTrack(created.id);
