@@ -6,7 +6,7 @@ import 'package:kalima/features/track_history/presentation/cubit/track_details_s
 import 'package:kalima/features/tracking/domain/entities/track.dart';
 import 'package:kalima/features/tracking/domain/entities/track_analysis.dart';
 import 'package:kalima/features/tracking/domain/entities/track_point.dart';
-import 'package:kalima/features/tracking/presentation/widgets/track_preview.dart';
+import 'package:kalima/features/tracking/presentation/widgets/track_map.dart';
 
 class TrackDetailsPage extends StatelessWidget {
   const TrackDetailsPage({required this.track, super.key});
@@ -32,81 +32,85 @@ class TrackDetailsPage extends StatelessWidget {
               return const Center(child: CircularProgressIndicator());
             }
 
-            return ListView(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-              children: [
-                BlocSelector<
-                  TrackDetailsCubit,
-                  TrackDetailsState,
-                  List<TrackPoint>
-                >(
-                  selector: (state) => state.previewPoints,
-                  builder: (context, points) => TrackPreview(points: points),
-                ),
-                const SizedBox(height: 16),
-                Card(
-                  margin: EdgeInsets.zero,
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _DetailRow(label: 'Идентификатор', value: track.id),
-                        _DetailRow(
-                          label: 'Статус',
-                          value: track.isPaused
-                              ? 'На паузе'
-                              : track.isRecording
-                              ? 'Записывается'
-                              : 'Завершён',
-                        ),
-                        BlocSelector<
-                          TrackDetailsCubit,
-                          TrackDetailsState,
-                          _DetailsMetrics
-                        >(
-                          selector: (state) => _DetailsMetrics(
-                            pointCount: state.points.length,
-                            stats: state.stats,
-                            isAnalyzing: state.isAnalyzing,
-                          ),
-                          builder: (context, metrics) {
-                            return Column(
-                              children: [
-                                _DetailRow(
-                                  label: 'GPS-точек',
-                                  value: '${metrics.pointCount}',
-                                ),
-                                _DetailRow(
-                                  label: 'Дистанция',
-                                  value: metrics.isAnalyzing
-                                      ? 'Считаем…'
-                                      : _formatDistance(
-                                          metrics.stats?.distanceMeters,
-                                        ),
-                                ),
-                              ],
-                            );
-                          },
-                        ),
-                      ],
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+              child: Column(
+                children: [
+                  Expanded(
+                    child: BlocSelector<
+                      TrackDetailsCubit,
+                      TrackDetailsState,
+                      List<TrackPoint>
+                    >(
+                      selector: (state) => state.previewPoints,
+                      builder: (context, points) => TrackMap(points: points),
                     ),
                   ),
-                ),
-                const SizedBox(height: 16),
-                BlocSelector<TrackDetailsCubit, TrackDetailsState, String?>(
-                  selector: (state) => state.gpx,
-                  builder: (context, gpx) {
-                    return OutlinedButton.icon(
-                      onPressed: gpx == null
-                          ? null
-                          : () => _copyGpx(context, gpx),
-                      icon: const Icon(Icons.copy_outlined),
-                      label: const Text('Скопировать GPX'),
-                    );
-                  },
-                ),
-              ],
+                  const SizedBox(height: 16),
+                  Card(
+                    margin: EdgeInsets.zero,
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _DetailRow(label: 'Идентификатор', value: track.id),
+                          _DetailRow(
+                            label: 'Статус',
+                            value: track.isPaused
+                                ? 'На паузе'
+                                : track.isRecording
+                                ? 'Записывается'
+                                : 'Завершён',
+                          ),
+                          BlocSelector<
+                            TrackDetailsCubit,
+                            TrackDetailsState,
+                            _DetailsMetrics
+                          >(
+                            selector: (state) => _DetailsMetrics(
+                              pointCount: state.points.length,
+                              stats: state.stats,
+                              isAnalyzing: state.isAnalyzing,
+                            ),
+                            builder: (context, metrics) {
+                              return Column(
+                                children: [
+                                  _DetailRow(
+                                    label: 'GPS-точек',
+                                    value: '${metrics.pointCount}',
+                                  ),
+                                  _DetailRow(
+                                    label: 'Дистанция',
+                                    value: metrics.isAnalyzing
+                                        ? 'Считаем…'
+                                        : _formatDistance(
+                                            metrics.stats?.distanceMeters,
+                                          ),
+                                  ),
+                                ],
+                              );
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  BlocSelector<TrackDetailsCubit, TrackDetailsState, String?>(
+                    selector: (state) => state.gpx,
+                    builder: (context, gpx) {
+                      return OutlinedButton.icon(
+                        onPressed: gpx == null
+                            ? null
+                            : () => _copyGpx(context, gpx),
+                        icon: const Icon(Icons.copy_outlined),
+                        label: const Text('Скопировать GPX'),
+                      );
+                    },
+                  ),
+                ],
+              ),
             );
           },
         ),

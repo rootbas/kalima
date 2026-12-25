@@ -25,6 +25,7 @@
 - сессии треков (`recording` / `paused` / `finished`)
 - Drift SQLite
 - экран записи + история + детали
+- карта OpenStreetMap на записи и деталях трека
 - пауза / продолжение записи
 - Android: свой MethodChannel/EventChannel + foreground service
 - на Android запись продолжается при свёрнутом приложении

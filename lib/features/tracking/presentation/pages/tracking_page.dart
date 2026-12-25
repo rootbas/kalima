@@ -8,7 +8,7 @@ import 'package:kalima/features/tracking/domain/repositories/track_repository.da
 import 'package:kalima/features/tracking/domain/track_analyzer.dart';
 import 'package:kalima/features/tracking/presentation/cubit/tracking_cubit.dart';
 import 'package:kalima/features/tracking/presentation/cubit/tracking_state.dart';
-import 'package:kalima/features/tracking/presentation/widgets/track_preview.dart';
+import 'package:kalima/features/tracking/presentation/widgets/track_map.dart';
 
 class TrackingPage extends StatelessWidget {
   const TrackingPage({super.key});
@@ -71,19 +71,27 @@ class TrackingPage extends StatelessWidget {
               return const Center(child: CircularProgressIndicator());
             }
 
-            return ListView(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-              children: const [
-                _StatusHeader(),
-                SizedBox(height: 20),
-                _LivePreview(),
-                SizedBox(height: 16),
-                _LiveMetrics(),
-                SizedBox(height: 20),
-                _RecordingControls(),
-                SizedBox(height: 24),
-                _ArchitectureCard(),
-              ],
+            return Padding(
+              padding: EdgeInsets.fromLTRB(16, 8, 16, 16),
+              child: Column(
+                children: [
+                  _StatusHeader(),
+                  SizedBox(height: 12),
+                  Expanded(child: _LivePreview()),
+                  SizedBox(height: 12),
+                  Expanded(
+                    child: ListView(
+                      children: [
+                        _LiveMetrics(),
+                        SizedBox(height: 20),
+                        _RecordingControls(),
+                        SizedBox(height: 24),
+                        _ArchitectureCard(),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             );
           },
         ),
@@ -180,7 +188,7 @@ class _LivePreview extends StatelessWidget {
   Widget build(BuildContext context) {
     return BlocSelector<TrackingCubit, TrackingState, List<TrackPoint>>(
       selector: (state) => state.points,
-      builder: (context, points) => TrackPreview(points: points),
+      builder: (context, points) => TrackMap(points: points),
     );
   }
 }

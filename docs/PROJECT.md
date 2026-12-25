@@ -91,6 +91,7 @@ lib/
 - На Windows/desktop/тестах — demo-источник координат
 - Сохранение в SQLite (`trail_log.sqlite`)
 - История треков + просмотр маршрута
+- Карта OpenStreetMap на экране записи и деталях трека (сдвиг, зум, север сверху)
 - Восстановление незавершённого трека после перезапуска
 - Обработка отказа в разрешении и выключенного GPS
 - Тема в духе Dracula (тёмная)
@@ -162,7 +163,7 @@ lib/
 
 1. Открыть этот файл.
 2. Запустить приложение: `flutter run`.
-3. Нажать «Старт» → появляются точки (GPS или Demo) и линия на preview.
+3. Нажать «Старт» → появляются точки (GPS или Demo) и линия на карте OSM.
 4. «Остановить» → трек в истории (иконка часов в AppBar).
 5. Перезапуск во время записи → активный трек восстанавливается.
 
@@ -174,6 +175,7 @@ lib/
 - `lib/features/tracking/data/location/channel_location_source.dart` — Android channel
 - `android/app/src/main/kotlin/com/example/kalima/` — foreground service
 - `lib/features/tracking/` — запись сессии
+- `lib/features/tracking/presentation/widgets/track_map.dart` — карта OSM, линия трека
 - `lib/features/track_history/` — список и детали
 - `lib/features/tracking/domain/track_analysis.dart` — дистанция, downsample, GPX
 - `lib/features/tracking/data/isolate_track_analyzer.dart` — `compute` для длинного трека
