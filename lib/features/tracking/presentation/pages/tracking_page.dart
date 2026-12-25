@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:kalima/features/track_history/presentation/cubit/track_history_cubit.dart';
 import 'package:kalima/features/track_history/presentation/pages/track_history_page.dart';
+import 'package:kalima/features/tracking/domain/entities/track_point.dart';
 import 'package:kalima/features/tracking/domain/location/location_source.dart';
 import 'package:kalima/features/tracking/domain/repositories/track_repository.dart';
+import 'package:kalima/features/tracking/domain/track_analyzer.dart';
 import 'package:kalima/features/tracking/presentation/cubit/tracking_cubit.dart';
 import 'package:kalima/features/tracking/presentation/cubit/tracking_state.dart';
 import 'package:kalima/features/tracking/presentation/widgets/track_preview.dart';
@@ -54,7 +56,7 @@ class TrackingPage extends StatelessWidget {
           ),
         ],
       ),
-      body: BlocConsumer<TrackingCubit, TrackingState>(
+      body: BlocListener<TrackingCubit, TrackingState>(
         listenWhen: (previous, current) =>
             previous.errorMessage != current.errorMessage &&
             current.errorMessage != null,
@@ -62,140 +64,217 @@ class TrackingPage extends StatelessWidget {
           ScaffoldMessenger.of(context)
               .showSnackBar(SnackBar(content: Text(state.errorMessage!)));
         },
-        builder: (context, state) {
-          if (state.isLoading) {
-            return const Center(child: CircularProgressIndicator());
-          }
+        child: BlocSelector<TrackingCubit, TrackingState, bool>(
+          selector: (state) => state.isLoading,
+          builder: (context, isLoading) {
+            if (isLoading) {
+              return const Center(child: CircularProgressIndicator());
+            }
 
-          final lastPoint = state.points.lastOrNull;
-          final isDemo = state.locationKind == LocationSourceKind.demo;
-
-          return ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-            children: [
-              Text(
-                _statusTitle(state),
-                style: Theme.of(context).textTheme.headlineSmall,
-              ),
-              const SizedBox(height: 4),
-              Text(
-                isDemo
-                    ? 'На этой платформе используется демо-источник координат. '
-                          'На Android/iOS будут реальные GPS-точки.'
-                    : state.continuesInBackground
-                    ? 'На Android запись продолжается через foreground service, '
-                          'даже если свернуть приложение.'
-                    : 'Координаты пишутся через LocationSource → Repository → Drift.',
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
-              const SizedBox(height: 20),
-              TrackPreview(points: state.points),
-              const SizedBox(height: 16),
-              Row(
-                children: [
-                  Expanded(
-                    child: _MetricCard(
-                      label: 'Точек',
-                      value: '${state.points.length}',
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _MetricCard(
-                      label: 'Последняя широта',
-                      value: lastPoint?.latitude.toStringAsFixed(5) ?? '—',
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 20),
-              if (state.isRecording) ...[
-                FilledButton.icon(
-                  key: const Key('pauseButton'),
-                  onPressed: context.read<TrackingCubit>().pauseRecording,
-                  icon: const Icon(Icons.pause),
-                  label: const Text('Пауза'),
-                ),
-                const SizedBox(height: 8),
-                OutlinedButton.icon(
-                  key: const Key('recordButton'),
-                  onPressed: context.read<TrackingCubit>().stopRecording,
-                  icon: const Icon(Icons.stop),
-                  label: const Text('Остановить'),
-                ),
-              ] else if (state.isPaused) ...[
-                FilledButton.icon(
-                  key: const Key('resumeButton'),
-                  onPressed: context.read<TrackingCubit>().resumeRecording,
-                  icon: const Icon(Icons.play_arrow),
-                  label: const Text('Продолжить'),
-                ),
-                const SizedBox(height: 8),
-                OutlinedButton.icon(
-                  key: const Key('recordButton'),
-                  onPressed: context.read<TrackingCubit>().stopRecording,
-                  icon: const Icon(Icons.stop),
-                  label: const Text('Остановить'),
-                ),
-              ] else
-                FilledButton.icon(
-                  key: const Key('recordButton'),
-                  onPressed: context.read<TrackingCubit>().startRecording,
-                  icon: const Icon(Icons.play_arrow),
-                  label: const Text('Старт'),
-                ),
-              const SizedBox(height: 8),
-              OutlinedButton.icon(
-                onPressed: state.currentTrack == null
-                    ? null
-                    : context.read<TrackingCubit>().deleteCurrentTrack,
-                icon: const Icon(Icons.delete_outline),
-                label: const Text('Удалить текущий трек'),
-              ),
-              const SizedBox(height: 24),
-              const _ArchitectureCard(),
-            ],
-          );
-        },
+            return ListView(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+              children: const [
+                _StatusHeader(),
+                SizedBox(height: 20),
+                _LivePreview(),
+                SizedBox(height: 16),
+                _LiveMetrics(),
+                SizedBox(height: 20),
+                _RecordingControls(),
+                SizedBox(height: 24),
+                _ArchitectureCard(),
+              ],
+            );
+          },
+        ),
       ),
     );
   }
 
-  String _statusTitle(TrackingState state) {
-    if (state.isPaused) {
-      return 'Пауза';
-    }
-    if (state.isRecording) {
-      return switch (state.locationIssue) {
-        LocationIssue.permissionDenied => 'Нет разрешения',
-        LocationIssue.serviceDisabled => 'GPS выключен',
-        LocationIssue.noSignal => 'Нет сигнала',
-        LocationIssue.none =>
-          state.isWaitingForGps ? 'Ожидание GPS…' : 'Запись идёт',
-      };
-    }
-    if (state.locationIssue == LocationIssue.permissionDenied) {
-      return 'Нет разрешения';
-    }
-    if (state.locationIssue == LocationIssue.serviceDisabled) {
-      return 'GPS выключен';
-    }
-    if (state.currentTrack == null) {
-      return 'Готов к новой записи';
-    }
-    return 'Трек завершён';
-  }
-
   void _openHistory(BuildContext context) {
     final repository = context.read<TrackRepository>();
+    final analyzer = context.read<TrackAnalyzer>();
 
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => BlocProvider(
           create: (_) => TrackHistoryCubit(repository),
-          child: const TrackHistoryPage(),
+          child: TrackHistoryPage(trackAnalyzer: analyzer),
         ),
       ),
+    );
+  }
+}
+
+class _StatusHeader extends StatelessWidget {
+  const _StatusHeader();
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocSelector<TrackingCubit, TrackingState, _StatusView>(
+      selector: (state) => _StatusView(
+        isPaused: state.isPaused,
+        isRecording: state.isRecording,
+        isWaitingForGps: state.isWaitingForGps,
+        locationIssue: state.locationIssue,
+        hasTrack: state.currentTrack != null,
+        locationKind: state.locationKind,
+        continuesInBackground: state.continuesInBackground,
+      ),
+      builder: (context, status) {
+        final isDemo = status.locationKind == LocationSourceKind.demo;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              _statusTitle(status),
+              style: Theme.of(context).textTheme.headlineSmall,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              isDemo
+                  ? 'На этой платформе используется демо-источник координат. '
+                        'На Android/iOS будут реальные GPS-точки.'
+                  : status.continuesInBackground
+                  ? 'На Android запись продолжается через foreground service, '
+                        'даже если свернуть приложение.'
+                  : 'Координаты пишутся через LocationSource → Repository → Drift.',
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  String _statusTitle(_StatusView status) {
+    if (status.isPaused) {
+      return 'Пауза';
+    }
+    if (status.isRecording) {
+      return switch (status.locationIssue) {
+        LocationIssue.permissionDenied => 'Нет разрешения',
+        LocationIssue.serviceDisabled => 'GPS выключен',
+        LocationIssue.noSignal => 'Нет сигнала',
+        LocationIssue.none =>
+          status.isWaitingForGps ? 'Ожидание GPS…' : 'Запись идёт',
+      };
+    }
+    if (status.locationIssue == LocationIssue.permissionDenied) {
+      return 'Нет разрешения';
+    }
+    if (status.locationIssue == LocationIssue.serviceDisabled) {
+      return 'GPS выключен';
+    }
+    if (!status.hasTrack) {
+      return 'Готов к новой записи';
+    }
+    return 'Трек завершён';
+  }
+}
+
+class _LivePreview extends StatelessWidget {
+  const _LivePreview();
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocSelector<TrackingCubit, TrackingState, List<TrackPoint>>(
+      selector: (state) => state.points,
+      builder: (context, points) => TrackPreview(points: points),
+    );
+  }
+}
+
+class _LiveMetrics extends StatelessWidget {
+  const _LiveMetrics();
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocSelector<TrackingCubit, TrackingState, _MetricsView>(
+      selector: (state) => _MetricsView(
+        count: state.points.length,
+        latitude: state.points.lastOrNull?.latitude,
+      ),
+      builder: (context, metrics) {
+        return Row(
+          children: [
+            Expanded(
+              child: _MetricCard(label: 'Точек', value: '${metrics.count}'),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _MetricCard(
+                label: 'Последняя широта',
+                value: metrics.latitude?.toStringAsFixed(5) ?? '—',
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _RecordingControls extends StatelessWidget {
+  const _RecordingControls();
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocSelector<TrackingCubit, TrackingState, _ControlsView>(
+      selector: (state) => _ControlsView(
+        isRecording: state.isRecording,
+        isPaused: state.isPaused,
+        canDelete: state.currentTrack != null,
+      ),
+      builder: (context, controls) {
+        final cubit = context.read<TrackingCubit>();
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (controls.isRecording) ...[
+              FilledButton.icon(
+                key: const Key('pauseButton'),
+                onPressed: cubit.pauseRecording,
+                icon: const Icon(Icons.pause),
+                label: const Text('Пауза'),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                key: const Key('recordButton'),
+                onPressed: cubit.stopRecording,
+                icon: const Icon(Icons.stop),
+                label: const Text('Остановить'),
+              ),
+            ] else if (controls.isPaused) ...[
+              FilledButton.icon(
+                key: const Key('resumeButton'),
+                onPressed: cubit.resumeRecording,
+                icon: const Icon(Icons.play_arrow),
+                label: const Text('Продолжить'),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                key: const Key('recordButton'),
+                onPressed: cubit.stopRecording,
+                icon: const Icon(Icons.stop),
+                label: const Text('Остановить'),
+              ),
+            ] else
+              FilledButton.icon(
+                key: const Key('recordButton'),
+                onPressed: cubit.startRecording,
+                icon: const Icon(Icons.play_arrow),
+                label: const Text('Старт'),
+              ),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: controls.canDelete ? cubit.deleteCurrentTrack : null,
+              icon: const Icon(Icons.delete_outline),
+              label: const Text('Удалить текущий трек'),
+            ),
+          ],
+        );
+      },
     );
   }
 }
@@ -248,6 +327,11 @@ class _ArchitectureCard extends StatelessWidget {
             ),
             SizedBox(height: 8),
             Text(
+              'Точки пишутся пачками, UI обновляется не чаще 4 раз в секунду. '
+              'Длинный трек и GPX считаются в isolate.',
+            ),
+            SizedBox(height: 8),
+            Text(
               'Android: свой MethodChannel/EventChannel и foreground service. '
               'iOS: geolocator. Desktop/тесты: demo-источник.',
             ),
@@ -256,4 +340,87 @@ class _ArchitectureCard extends StatelessWidget {
       ),
     );
   }
+}
+
+class _StatusView {
+  const _StatusView({
+    required this.isPaused,
+    required this.isRecording,
+    required this.isWaitingForGps,
+    required this.locationIssue,
+    required this.hasTrack,
+    required this.locationKind,
+    required this.continuesInBackground,
+  });
+
+  final bool isPaused;
+  final bool isRecording;
+  final bool isWaitingForGps;
+  final LocationIssue locationIssue;
+  final bool hasTrack;
+  final LocationSourceKind locationKind;
+  final bool continuesInBackground;
+
+  @override
+  bool operator ==(Object other) {
+    return other is _StatusView &&
+        other.isPaused == isPaused &&
+        other.isRecording == isRecording &&
+        other.isWaitingForGps == isWaitingForGps &&
+        other.locationIssue == locationIssue &&
+        other.hasTrack == hasTrack &&
+        other.locationKind == locationKind &&
+        other.continuesInBackground == continuesInBackground;
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    isPaused,
+    isRecording,
+    isWaitingForGps,
+    locationIssue,
+    hasTrack,
+    locationKind,
+    continuesInBackground,
+  );
+}
+
+class _MetricsView {
+  const _MetricsView({required this.count, required this.latitude});
+
+  final int count;
+  final double? latitude;
+
+  @override
+  bool operator ==(Object other) {
+    return other is _MetricsView &&
+        other.count == count &&
+        other.latitude == latitude;
+  }
+
+  @override
+  int get hashCode => Object.hash(count, latitude);
+}
+
+class _ControlsView {
+  const _ControlsView({
+    required this.isRecording,
+    required this.isPaused,
+    required this.canDelete,
+  });
+
+  final bool isRecording;
+  final bool isPaused;
+  final bool canDelete;
+
+  @override
+  bool operator ==(Object other) {
+    return other is _ControlsView &&
+        other.isRecording == isRecording &&
+        other.isPaused == isPaused &&
+        other.canDelete == canDelete;
+  }
+
+  @override
+  int get hashCode => Object.hash(isRecording, isPaused, canDelete);
 }

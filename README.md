@@ -14,9 +14,13 @@
 
 → [docs/adr-platform-channel.md](docs/adr-platform-channel.md)
 
+Почему пакетная запись, `BlocSelector` и isolate:
+
+→ [docs/adr-performance.md](docs/adr-performance.md)
+
 ## Сейчас (кратко)
 
-Итерация **6** готова:
+Итерация **7** готова:
 
 - сессии треков (`recording` / `paused` / `finished`)
 - Drift SQLite
@@ -26,8 +30,10 @@
 - на Android запись продолжается при свёрнутом приложении
 - iOS: GPS через `geolocator`
 - demo-источник на desktop и в тестах
+- пакетная запись точек, throttle UI, `BlocSelector`
+- дистанция и GPX на деталях трека, isolate для длинного трека
 
-**Следующий шаг:** итерация 7 — производительность (rebuild, пакетная запись, isolates).
+**Следующий шаг:** итерация 8 — REST + auth + offline sync.
 
 ## Запуск
 

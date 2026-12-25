@@ -9,13 +9,18 @@ import 'package:kalima/features/tracking/domain/repositories/track_repository.da
 import 'package:kalima/features/tracking/presentation/cubit/tracking_state.dart';
 
 class TrackingCubit extends Cubit<TrackingState> {
-  TrackingCubit(this._repository, this._locationSource)
-    : super(
-        TrackingState(
-          locationKind: _locationSource.kind,
-          continuesInBackground: _locationSource.continuesInBackground,
-        ),
-      ) {
+  TrackingCubit(
+    this._repository,
+    this._locationSource, {
+    this.batchSize = 8,
+    this.batchInterval = const Duration(seconds: 1),
+    this.uiThrottle = const Duration(milliseconds: 250),
+  }) : super(
+         TrackingState(
+           locationKind: _locationSource.kind,
+           continuesInBackground: _locationSource.continuesInBackground,
+         ),
+       ) {
     unawaited(_restoreActiveTrack());
   }
 
@@ -23,9 +28,18 @@ class TrackingCubit extends Cubit<TrackingState> {
 
   final TrackRepository _repository;
   final LocationSource _locationSource;
+  final int batchSize;
+  final Duration batchInterval;
+  final Duration uiThrottle;
   StreamSubscription<List<TrackPoint>>? _pointsSubscription;
   StreamSubscription<TrackPoint>? _locationSubscription;
   Timer? _noSignalTimer;
+  Timer? _batchTimer;
+  Timer? _uiTimer;
+  final List<TrackPoint> _pendingPoints = [];
+  Future<void>? _flushFuture;
+  List<TrackPoint>? _latestWatchedPoints;
+  DateTime? _lastUiEmitAt;
 
   Future<void> _restoreActiveTrack() async {
     try {
@@ -107,7 +121,10 @@ class TrackingCubit extends Cubit<TrackingState> {
     }
 
     await _stopLocationStream();
+    await _flushPoints();
     _cancelNoSignalTimer();
+    await _syncPointsFromRepository(track.id);
+    _flushUiPoints();
 
     try {
       final pausedTrack = await _repository.pauseTrack(track.id);
@@ -165,7 +182,10 @@ class TrackingCubit extends Cubit<TrackingState> {
     }
 
     await _stopLocationStream();
+    await _flushPoints();
     _cancelNoSignalTimer();
+    await _syncPointsFromRepository(track.id);
+    _flushUiPoints();
 
     try {
       final finishedTrack = await _repository.finishTrack(track.id);
@@ -191,7 +211,10 @@ class TrackingCubit extends Cubit<TrackingState> {
     }
 
     await _stopLocationStream();
+    _cancelBatchTimer();
+    _pendingPoints.clear();
     _cancelNoSignalTimer();
+    _cancelUiTimer();
 
     try {
       await _pointsSubscription?.cancel();
@@ -233,19 +256,11 @@ class TrackingCubit extends Cubit<TrackingState> {
         .watchPoints(trackId)
         .listen(
           (points) {
-            emit(
-              state.copyWith(
-                points: points,
-                isWaitingForGps: state.isRecording && points.isEmpty,
-                locationIssue: points.isNotEmpty
-                    ? LocationIssue.none
-                    : state.locationIssue,
-                clearError: points.isNotEmpty,
-              ),
-            );
+            _latestWatchedPoints = points;
             if (state.isRecording && points.isNotEmpty) {
               _restartNoSignalTimer();
             }
+            _scheduleUiPoints();
           },
           onError: (Object error, StackTrace stackTrace) {
             emit(
@@ -268,7 +283,7 @@ class TrackingCubit extends Cubit<TrackingState> {
     _restartNoSignalTimer();
 
     _locationSubscription = _locationSource.watchPositions().listen(
-      (point) => unawaited(_persistPoint(point)),
+      _enqueuePoint,
       onError: (Object error, StackTrace stackTrace) {
         emit(
           state.copyWith(
@@ -280,17 +295,100 @@ class TrackingCubit extends Cubit<TrackingState> {
     );
   }
 
-  Future<void> _persistPoint(TrackPoint point) async {
-    final track = state.currentTrack;
-    if (track == null || !state.isRecording) {
+  void _enqueuePoint(TrackPoint point) {
+    if (state.currentTrack == null || !state.isRecording) {
       return;
     }
 
-    try {
-      await _repository.addPoint(track.id, point);
-    } on Object {
-      emit(state.copyWith(errorMessage: 'Не удалось сохранить новую точку'));
+    _pendingPoints.add(point);
+    final shouldFlushNow =
+        _pendingPoints.length >= batchSize ||
+        (state.points.isEmpty && _pendingPoints.length == 1);
+    if (shouldFlushNow) {
+      unawaited(_flushPoints());
+      return;
     }
+
+    _batchTimer ??= Timer(batchInterval, () {
+      _batchTimer = null;
+      unawaited(_flushPoints());
+    });
+  }
+
+  Future<void> _flushPoints() {
+    final inFlight = _flushFuture;
+    if (inFlight != null) {
+      return inFlight.then((_) {
+        if (_pendingPoints.isEmpty) {
+          return Future<void>.value();
+        }
+        return _flushPoints();
+      });
+    }
+
+    final future = _flushPendingPoints().whenComplete(() {
+      _flushFuture = null;
+    });
+    _flushFuture = future;
+    return future;
+  }
+
+  Future<void> _flushPendingPoints() async {
+    _cancelBatchTimer();
+
+    while (_pendingPoints.isNotEmpty) {
+      final track = state.currentTrack;
+      if (track == null) {
+        _pendingPoints.clear();
+        return;
+      }
+
+      final batch = List<TrackPoint>.of(_pendingPoints);
+      _pendingPoints.clear();
+      try {
+        await _repository.addPoints(track.id, batch);
+      } on Object {
+        emit(state.copyWith(errorMessage: 'Не удалось сохранить новую точку'));
+      }
+    }
+  }
+
+  void _scheduleUiPoints() {
+    final lastEmit = _lastUiEmitAt;
+    if (lastEmit == null ||
+        DateTime.now().difference(lastEmit) >= uiThrottle) {
+      _flushUiPoints();
+      return;
+    }
+
+    _uiTimer ??= Timer(uiThrottle, _flushUiPoints);
+  }
+
+  void _flushUiPoints() {
+    _cancelUiTimer();
+    if (isClosed) {
+      return;
+    }
+    final points = _latestWatchedPoints;
+    if (points == null) {
+      return;
+    }
+
+    _lastUiEmitAt = DateTime.now();
+    emit(
+      state.copyWith(
+        points: points,
+        isWaitingForGps: state.isRecording && points.isEmpty,
+        locationIssue: points.isNotEmpty
+            ? LocationIssue.none
+            : state.locationIssue,
+        clearError: points.isNotEmpty,
+      ),
+    );
+  }
+
+  Future<void> _syncPointsFromRepository(String trackId) async {
+    _latestWatchedPoints = await _repository.getPoints(trackId);
   }
 
   Future<void> _stopLocationStream() async {
@@ -322,6 +420,16 @@ class TrackingCubit extends Cubit<TrackingState> {
     _noSignalTimer = null;
   }
 
+  void _cancelBatchTimer() {
+    _batchTimer?.cancel();
+    _batchTimer = null;
+  }
+
+  void _cancelUiTimer() {
+    _uiTimer?.cancel();
+    _uiTimer = null;
+  }
+
   String _mapError(Object error) {
     if (error is LocationPermissionDeniedException) {
       return error.message;
@@ -345,7 +453,9 @@ class TrackingCubit extends Cubit<TrackingState> {
   @override
   Future<void> close() async {
     _cancelNoSignalTimer();
+    _cancelUiTimer();
     await _stopLocationStream();
+    await _flushPoints();
     await _pointsSubscription?.cancel();
     return super.close();
   }

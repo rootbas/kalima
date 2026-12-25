@@ -128,6 +128,44 @@ void main() {
     expect((await repository.getActiveTrack())?.status, TrackStatus.recording);
   });
 
+  test('стоп сбрасывает буфер точек в Drift', () async {
+    final locationSource = FakeLocationSource();
+    addTearDown(locationSource.dispose);
+
+    final cubit = TrackingCubit(
+      repository,
+      locationSource,
+      batchSize: 8,
+      batchInterval: const Duration(seconds: 5),
+    );
+    addTearDown(cubit.close);
+    await cubit.stream.firstWhere((state) => !state.isLoading);
+
+    await cubit.startRecording();
+    await cubit.stream.firstWhere((state) => state.points.isNotEmpty);
+
+    locationSource.emit(
+      TrackPoint(
+        latitude: 55.76,
+        longitude: 37.62,
+        recordedAt: DateTime(2026, 1, 2),
+      ),
+    );
+    locationSource.emit(
+      TrackPoint(
+        latitude: 55.77,
+        longitude: 37.63,
+        recordedAt: DateTime(2026, 1, 3),
+      ),
+    );
+
+    await cubit.stopRecording();
+
+    final trackId = cubit.state.currentTrack!.id;
+    expect(await repository.getPoints(trackId), hasLength(3));
+    expect(cubit.state.points, hasLength(3));
+  });
+
   test('восстанавливает paused-трек без автостарта записи', () async {
     final created = await repository.createTrack();
     await repository.pauseTrack(created.id);

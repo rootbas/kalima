@@ -20,5 +20,7 @@ abstract interface class TrackRepository {
 
   Future<void> addPoint(String trackId, TrackPoint point);
 
+  Future<void> addPoints(String trackId, List<TrackPoint> points);
+
   Future<void> deleteTrack(String trackId);
 }

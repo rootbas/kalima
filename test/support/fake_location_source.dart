@@ -27,7 +27,7 @@ class FakeLocationSource implements LocationSource {
 
   final Object? ensureReadyError;
   final List<TrackPoint> _points;
-  final _controller = StreamController<TrackPoint>.broadcast();
+  final _controller = StreamController<TrackPoint>.broadcast(sync: true);
 
   @override
   Future<void> ensureReady() async {

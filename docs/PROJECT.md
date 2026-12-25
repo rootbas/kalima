@@ -42,7 +42,8 @@
 - Зависимости: `presentation → domain ← data`.
 - Единая точка доступа к трекам — `TrackRepository`.
 - Реализация — `TrackRepositoryImpl` (сейчас поверх Drift).
-- Координаты идут через `LocationSource` (`Geolocator` / `Demo`).
+- Координаты идут через `LocationSource` (Android channel / iOS Geolocator / Demo).
+- Тяжёлый разбор трека и GPX — через `TrackAnalyzer` (isolate для длинного трека).
 - Offline-first: UI читает локальную БД; сеть позже только обновляет БД.
 - DI: ручной через конструкторы + `RepositoryProvider` / `BlocProvider` (без get_it).
 - Не плодить репозитории «Remote / Cached» как отдельные точки входа для UI.
@@ -67,7 +68,7 @@ lib/
 
 ## Где мы сейчас
 
-**Текущий шаг: итерация 6 завершена.**
+**Текущий шаг: итерация 7 завершена.**
 
 Сделано:
 
@@ -79,6 +80,7 @@ lib/
 | 4 | `LocationSource`, реальный GPS через geolocator, demo-fallback, разрешения Android |
 | 5 | Пауза/продолжение, lifecycle при сворачивании, явные UI-состояния записи |
 | 6 | Android Platform Channel, foreground service, запись при свёрнутом UI |
+| 7 | Пакетная запись, throttle UI, `BlocSelector`, isolate для трека/GPX |
 
 Работает сейчас:
 
@@ -93,12 +95,14 @@ lib/
 - Обработка отказа в разрешении и выключенного GPS
 - Тема в духе Dracula (тёмная)
 - Cubit + `TrackRepository` + `LocationSource` + Drift
+- Пакетная запись точек, throttle UI, точечные rebuild
+- Дистанция и GPX на деталях трека, длинный трек считается в isolate
 - Unit / widget тесты на репозиторий, Cubit и базовый сценарий
 
 Ещё не сделано (сознательно отложено):
 
 - REST / auth / sync
-- Hive, isolates, CI/CD, iOS-публикация
+- Hive, CI/CD, iOS-публикация
 
 ## Следующие шаги (порядок)
 
@@ -126,13 +130,14 @@ lib/
 - Поток координат при свёрнутом UI, drain очереди в Drift
 - ADR: [docs/adr-platform-channel.md](adr-platform-channel.md)
 
-### Итерация 7 — производительность
+### Итерация 7 — производительность — готово
 
-- Пакетная запись точек
-- Ограничение частоты обновления UI
-- `BlocSelector` / точечные rebuild
-- Isolates для тяжёлой обработки длинного трека / GPX
-- Заметки по DevTools (до/после)
+- Пакетная запись точек через `addPoints`
+- UI обновляется не чаще 4 раз в секунду
+- `BlocSelector` на статусе, preview, метриках и кнопках
+- Isolate: дистанция, downsample preview, GPX
+- ADR: [docs/adr-performance.md](adr-performance.md)
+- DevTools: [docs/devtools-performance.md](devtools-performance.md)
 
 ### Итерация 8 — REST + auth + offline sync
 
@@ -170,6 +175,8 @@ lib/
 - `android/app/src/main/kotlin/com/example/kalima/` — foreground service
 - `lib/features/tracking/` — запись сессии
 - `lib/features/track_history/` — список и детали
+- `lib/features/tracking/domain/track_analysis.dart` — дистанция, downsample, GPX
+- `lib/features/tracking/data/isolate_track_analyzer.dart` — `compute` для длинного трека
 - `lib/core/database/app_database.dart` — Drift, schemaVersion = 3
 - `lib/app/tracking_lifecycle_scope.dart` — WidgetsBindingObserver
 

@@ -111,17 +111,27 @@ class TrackRepositoryImpl implements TrackRepository {
   }
 
   @override
-  Future<void> addPoint(String trackId, domain.TrackPoint point) async {
-    await _database
-        .into(_database.trackPointEntries)
-        .insert(
+  Future<void> addPoint(String trackId, domain.TrackPoint point) {
+    return addPoints(trackId, [point]);
+  }
+
+  @override
+  Future<void> addPoints(String trackId, List<domain.TrackPoint> points) async {
+    if (points.isEmpty) {
+      return;
+    }
+
+    await _database.batch((batch) {
+      batch.insertAll(_database.trackPointEntries, [
+        for (final point in points)
           TrackPointEntriesCompanion.insert(
             trackId: trackId,
             latitude: point.latitude,
             longitude: point.longitude,
             recordedAt: point.recordedAt,
           ),
-        );
+      ]);
+    });
   }
 
   @override

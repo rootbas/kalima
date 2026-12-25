@@ -1,0 +1,24 @@
+---
+description: Clean Architecture, DI и границы слоёв TrailLog
+alwaysApply: true
+---
+
+# Архитектура
+
+- Feature-first: крупные фичи в `lib/features/<feature>/`. Общее — в `lib/core/` и `lib/app/`.
+- Зависимости только так: `presentation → domain ← data`.
+- UI ходит к трекам только через `TrackRepository`. Реализация — `TrackRepositoryImpl`.
+- Координаты только через `LocationSource`. Android: `ChannelLocationSource`. iOS: `GeolocatorLocationSource`. Desktop/тесты: demo/fake.
+- Cubit зависит от domain-интерфейсов, не от Drift, geolocator и platform channels.
+- Offline-first: UI читает локальную БД. Сеть позже только обновляет БД.
+- DI ручной: конструкторы + `RepositoryProvider` / `BlocProvider`. Без get_it.
+- Не плодить `RemoteTrackRepository` / `CachedTrackRepository` как отдельные точки входа для UI.
+- Новую зависимость добавляй только если без неё нельзя закрыть текущую итерацию.
+
+```dart
+// плохо: экран знает Drift
+context.read<AppDatabase>().select(...)
+
+// хорошо: экран знает репозиторий
+context.read<TrackRepository>().watchTracks()
+```

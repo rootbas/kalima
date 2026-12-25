@@ -66,6 +66,35 @@ void main() {
     await iterator.cancel();
   });
 
+  test('пишет пачку точек одним обновлением watchPoints', () async {
+    final track = await repository.createTrack();
+    final points = [
+      TrackPoint(
+        latitude: 55.75,
+        longitude: 37.61,
+        recordedAt: DateTime(2026, 1, 1, 12),
+      ),
+      TrackPoint(
+        latitude: 55.76,
+        longitude: 37.62,
+        recordedAt: DateTime(2026, 1, 1, 12, 0, 1),
+      ),
+    ];
+    final iterator = StreamIterator(repository.watchPoints(track.id));
+
+    expect(await iterator.moveNext(), isTrue);
+    expect(iterator.current, isEmpty);
+
+    final nextEmission = iterator.moveNext();
+    await repository.addPoints(track.id, points);
+
+    expect(await nextEmission, isTrue);
+    expect(iterator.current, hasLength(2));
+    expect(await repository.getPoints(track.id), hasLength(2));
+
+    await iterator.cancel();
+  });
+
   test('удаляет выбранный трек вместе с его точками', () async {
     final firstTrack = await repository.createTrack();
     final secondTrack = await repository.createTrack();

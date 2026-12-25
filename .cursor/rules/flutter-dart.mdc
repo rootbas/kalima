@@ -1,0 +1,15 @@
+---
+description: Dart/Flutter соглашения TrailLog
+globs: **/*.{dart,kt}
+alwaysApply: false
+---
+
+# Код
+
+- Cubit + immutable state. Для узких rebuild — `BlocSelector` / `buildWhen`, без лишнего `BlocBuilder` на весь экран.
+- Тяжёлую обработку длинного трека не держи на UI isolate.
+- Запись GPS не должна забивать UI частыми `emit` и одиночными insert без нужды.
+- Ошибки разрешений, выключенного GPS и нет сигнала показывай явными состояниями UI.
+- Тесты: repository и Cubit на fake/`DemoLocationSource`. Не требуй реальное устройство в unit/widget тестах.
+- Android channel и foreground service держи в `android/app/src/main/kotlin/com/example/kalima/`. Dart-сторона — `ChannelLocationSource`.
+- Комментарии только там, где без них сложно понять границу Dart ↔ Kotlin или isolate.

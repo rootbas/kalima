@@ -6,9 +6,12 @@ import 'package:kalima/features/track_history/presentation/cubit/track_history_s
 import 'package:kalima/features/track_history/presentation/pages/track_details_page.dart';
 import 'package:kalima/features/tracking/domain/entities/track.dart';
 import 'package:kalima/features/tracking/domain/repositories/track_repository.dart';
+import 'package:kalima/features/tracking/domain/track_analyzer.dart';
 
 class TrackHistoryPage extends StatelessWidget {
-  const TrackHistoryPage({super.key});
+  const TrackHistoryPage({required this.trackAnalyzer, super.key});
+
+  final TrackAnalyzer trackAnalyzer;
 
   @override
   Widget build(BuildContext context) {
@@ -54,7 +57,7 @@ class TrackHistoryPage extends StatelessWidget {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => BlocProvider(
-          create: (_) => TrackDetailsCubit(repository, track.id),
+          create: (_) => TrackDetailsCubit(repository, trackAnalyzer, track.id),
           child: TrackDetailsPage(track: track),
         ),
       ),
